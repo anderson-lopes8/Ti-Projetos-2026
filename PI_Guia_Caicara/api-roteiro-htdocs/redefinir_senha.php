@@ -1,4 +1,9 @@
 <?php
+ini_set("display_errors", "0");
+header("Content-Type: application/json; charset=UTF-8");
+require_once "conexao.php";
+date_default_timezone_set("America/Sao_Paulo");
+
 require_once "conexao.php";
 date_default_timezone_set("America/Sao_Paulo");
 

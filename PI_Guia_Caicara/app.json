@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Roteiro Caiçara",
-    "slug": "guiaCaicara",
+    "name": "PI Guia Caiçara",
+    "slug": "pi-guia-caicara",
     "scheme": "roteiro-caicara",
     "version": "1.0.0",
     "orientation": "portrait",

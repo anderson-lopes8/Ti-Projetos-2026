@@ -48,18 +48,17 @@ try {
     ":expira_em" => $expiraEm,
   ]);
 
-  $mailerClass = "PHPMailer\\PHPMailer\\PHPMailer";
-  $mail = new $mailerClass(true);
-  $mail->CharSet = "UTF-8";
-  $mail->isSMTP();
-  $mail->Host = "smtp.gmail.com";
-  $mail->SMTPAuth = true;
-  $mail->Username = "andlopes66387@gmail.com";
-  $mail->Password = "ennmwoywnmxrzvwa";
-  $mail->SMTPSecure = "tls";
-  $mail->Port = 587;
+ $mail = new PHPMailer(true);
+    $mail->CharSet = "UTF-8";
+    $mail->isSMTP();
+    $mail->Host = "smtp.gmail.com";
+    $mail->SMTPAuth = true;
+    $mail->Username = "turismoroteirocaicara@gmail.com";
+    $mail->Password = "jhcypbdoibfnolna";
+    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+    $mail->Port = 587;
 
-  $mail->setFrom("andlopes66387@gmail.com", "Roteiro Caiçara");
+  $mail->setFrom("turismoroteirocaicara@gmail.com", "Roteiro Caiçara");
   $mail->addAddress($usuario["email"], $usuario["nome"] ?? "");
 
   $mail->isHTML(true);

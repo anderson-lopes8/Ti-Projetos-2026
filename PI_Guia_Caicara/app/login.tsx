@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,8 +19,44 @@ import { Ionicons } from '@expo/vector-icons';
 import * as apiService from '../src/services/api';
 import { COLORS } from '@/src/theme/colors';
 import { useAuth } from '@/src/context/AuthContext';
+import { useLanguage } from '@/src/context/LanguageContext';
+import { IdiomaApp } from '@/src/i18n/translations';
 
-const API_BASE_URL = 'http://10.0.2.2/api-roteiro'; // Certifique-se de que esta URL corresponde à sua configuração do servidor
+const API_BASE_URL = 'http://10.0.2.2/api-roteiro';
+const IDIOMAS_TOPO: IdiomaApp[] = ['pt', 'en', 'es'];
+
+const MENSAGENS_LOGIN = {
+  pt: {
+    camposVaziosTitulo: 'Campos obrigatórios',
+    camposVaziosTexto: 'Preencha seu usuário e sua senha para entrar na sua conta.',
+    usuarioVazioTexto: 'Informe seu nome de usuário ou e-mail para continuar.',
+    senhaVaziaTexto: 'Digite sua senha para entrar na sua conta.',
+    erroLoginTitulo: 'Erro ao entrar',
+    erroPadraoTexto: 'Não foi possível fazer login. Verifique seus dados e tente novamente.',
+    usuarioInvalido: 'O login não retornou um usuário válido.',
+    funcaoIndisponivel: 'A função fazerLogin não foi encontrada em ../src/services/api.',
+  },
+  en: {
+    camposVaziosTitulo: 'Required fields',
+    camposVaziosTexto: 'Enter your username and password to sign in to your account.',
+    usuarioVazioTexto: 'Enter your username or email to continue.',
+    senhaVaziaTexto: 'Enter your password to sign in to your account.',
+    erroLoginTitulo: 'Sign-in error',
+    erroPadraoTexto: 'Could not sign in. Check your credentials and try again.',
+    usuarioInvalido: 'Sign-in did not return a valid user.',
+    funcaoIndisponivel: 'The fazerLogin function was not found in ../src/services/api.',
+  },
+  es: {
+    camposVaziosTitulo: 'Campos obligatorios',
+    camposVaziosTexto: 'Completa tu usuario y contraseña para iniciar sesión.',
+    usuarioVazioTexto: 'Ingresa tu nombre de usuario o correo para continuar.',
+    senhaVaziaTexto: 'Escribe tu contraseña para iniciar sesión.',
+    erroLoginTitulo: 'Error al iniciar sesión',
+    erroPadraoTexto: 'No se pudo iniciar sesión. Revisa tus datos e inténtalo de nuevo.',
+    usuarioInvalido: 'El inicio de sesión no devolvió un usuario válido.',
+    funcaoIndisponivel: 'No se encontró la función hacerLogin en ../src/services/api.',
+  },
+} as const;
 
 async function lerRespostaSegura(resposta: Response) {
   const texto = await resposta.text();
@@ -37,11 +74,17 @@ async function lerRespostaSegura(resposta: Response) {
 export default function LoginScreen() {
   const router = useRouter();
   const authContext = useAuth() as any;
+  const { idioma, alterarIdioma, t } = useLanguage();
+
+  const idiomaAtivo: 'pt' | 'en' | 'es' =
+    idioma === 'en' || idioma === 'es' ? idioma : 'pt';
+  const msg = MENSAGENS_LOGIN[idiomaAtivo];
 
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [carregando, setCarregando] = useState(false);
+  const [avisoLogin, setAvisoLogin] = useState('');
 
   const [modalRecuperacaoVisivel, setModalRecuperacaoVisivel] = useState(false);
   const [etapaRecuperacao, setEtapaRecuperacao] = useState<'email' | 'codigo'>('email');
@@ -51,17 +94,29 @@ export default function LoginScreen() {
   const [enviandoRecuperacao, setEnviandoRecuperacao] = useState(false);
 
   const handleLogin = async () => {
-    if (!usuario.trim() || !senha.trim()) {
-      Alert.alert('Atenção', 'Informe seu usuário e sua senha.');
+    const loginLimpo = usuario.trim();
+    const senhaLimpa = senha.trim();
+
+    if (!loginLimpo && !senhaLimpa) {
+      setAvisoLogin(msg.camposVaziosTexto);
       return;
     }
 
+    if (!loginLimpo) {
+      setAvisoLogin(msg.usuarioVazioTexto);
+      return;
+    }
+
+    if (!senhaLimpa) {
+      setAvisoLogin(msg.senhaVaziaTexto);
+      return;
+    }
+
+    setAvisoLogin('');
+
     const funcaoLogin = (apiService as any).fazerLogin;
     if (typeof funcaoLogin !== 'function') {
-      Alert.alert(
-        'Erro ao entrar',
-        'A função fazerLogin não foi encontrada em ../src/services/api.'
-      );
+      Alert.alert(msg.erroLoginTitulo, msg.funcaoIndisponivel);
       return;
     }
 
@@ -70,7 +125,11 @@ export default function LoginScreen() {
 
     try {
       setCarregando(true);
-      const dadosUsuario = await funcaoLogin(usuario.trim(), senha);
+      const dadosUsuario = await funcaoLogin(loginLimpo, senhaLimpa);
+
+      if (!dadosUsuario?.id) {
+        throw new Error(msg.usuarioInvalido);
+      }
 
       if (typeof funcaoEntrar === 'function') {
         await funcaoEntrar({
@@ -79,9 +138,13 @@ export default function LoginScreen() {
         });
       }
 
-         router.navigate('/(tabs)');
+      router.navigate('/(tabs)');
     } catch (erro: any) {
-      Alert.alert('Erro ao entrar', erro?.message || 'Não foi possível fazer login.');
+      const detalhe =
+        typeof erro?.message === 'string' && erro.message.trim()
+          ? erro.message
+          : msg.erroPadraoTexto;
+      Alert.alert(msg.erroLoginTitulo, detalhe);
     } finally {
       setCarregando(false);
     }
@@ -102,7 +165,7 @@ export default function LoginScreen() {
   const handleSolicitarCodigo = async () => {
     const emailLimpo = emailRecuperacao.trim();
     if (!emailLimpo) {
-      Alert.alert('Atenção', 'Informe o e-mail cadastrado na sua conta.');
+      Alert.alert(t('erroTitulo'), t('emailPlaceholder'));
       return;
     }
 
@@ -116,14 +179,14 @@ export default function LoginScreen() {
       const dados = await lerRespostaSegura(resposta);
 
       if (!resposta.ok) {
-        Alert.alert('Erro', dados.erro || 'Não foi possível enviar o código.');
+        Alert.alert(t('erroTitulo'), dados.erro || 'Não foi possível enviar o código.');
         return;
       }
 
-      Alert.alert('Código enviado', dados.mensagem || 'Verifique seu e-mail.');
+      Alert.alert('OK', dados.mensagem || 'Verifique seu e-mail.');
       setEtapaRecuperacao('codigo');
     } catch (erro: any) {
-      Alert.alert('Erro de conexão', erro?.message || 'Não foi possível falar com o servidor.');
+      Alert.alert(t('erroTitulo'), erro?.message || 'Não foi possível falar com o servidor.');
     } finally {
       setEnviandoRecuperacao(false);
     }
@@ -134,7 +197,7 @@ export default function LoginScreen() {
     const codigoLimpo = codigoRecuperacao.trim();
 
     if (!codigoLimpo || !novaSenha.trim()) {
-      Alert.alert('Atenção', 'Preencha o código recebido e a nova senha.');
+      Alert.alert(t('erroTitulo'), `${t('senhaPlaceholder')}`);
       return;
     }
 
@@ -152,15 +215,15 @@ export default function LoginScreen() {
       const dados = await lerRespostaSegura(resposta);
 
       if (!resposta.ok) {
-        Alert.alert('Erro', dados.erro || 'Não foi possível redefinir a senha.');
+        Alert.alert(t('erroTitulo'), dados.erro || 'Não foi possível redefinir a senha.');
         return;
       }
 
-      Alert.alert('Sucesso', dados.mensagem || 'Senha redefinida! Agora faça login.');
+      Alert.alert('OK', dados.mensagem || 'Senha redefinida.');
       setModalRecuperacaoVisivel(false);
       setSenha('');
     } catch (erro: any) {
-      Alert.alert('Erro de conexão', erro?.message || 'Não foi possível falar com o servidor.');
+      Alert.alert(t('erroTitulo'), erro?.message || 'Não foi possível falar com o servidor.');
     } finally {
       setEnviandoRecuperacao(false);
     }
@@ -172,80 +235,112 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Image
-          source={require('../src/assets/images/logo.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
+        <View style={styles.blocoPrincipal}>
+          <Image
+            source={require('../src/assets/images/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
 
-        <Text style={styles.titulo}>ROTEIRO CAIÇARA</Text>
-        <Text style={styles.subtitulo}>BAIXADA SANTISTA</Text>
-        <Text style={styles.descricao}>
-          Entre na sua conta para explorar as praias, histórias e salvar seus roteiros.
-        </Text>
+          <Text style={styles.titulo}>ROTEIRO CAIÇARA</Text>
+          <Text style={styles.subtitulo}>BAIXADA SANTISTA</Text>
+          <Text style={styles.descricao}>{t('loginSubtitulo')}</Text>
 
-        <View style={styles.formulario}>
-          <View style={styles.inputBox}>
-            <Ionicons name="person-outline" size={20} color={COLORS.azulMarinho} />
-            <TextInput
-              style={styles.input}
-              placeholder="Usuário"
-              placeholderTextColor="#8A94A6"
-              autoCapitalize="none"
-              value={usuario}
-              onChangeText={setUsuario}
-            />
-          </View>
-
-          <View style={styles.inputBox}>
-            <Ionicons name="lock-closed-outline" size={20} color={COLORS.azulMarinho} />
-            <TextInput
-              style={styles.input}
-              placeholder="Senha"
-              placeholderTextColor="#8A94A6"
-              secureTextEntry={!mostrarSenha}
-              value={senha}
-              onChangeText={setSenha}
-            />
-            <TouchableOpacity onPress={() => setMostrarSenha(!mostrarSenha)}>
-              <Ionicons
-                name={mostrarSenha ? 'eye-off-outline' : 'eye-outline'}
-                size={20}
-                color="#8A94A6"
+          <View style={styles.formulario}>
+            <View style={styles.inputBox}>
+              <Ionicons name="person-outline" size={20} color={COLORS.azulMarinho} />
+              <TextInput
+                style={styles.input}
+                placeholder={t('usuarioPlaceholder')}
+                placeholderTextColor="#8A94A6"
+                autoCapitalize="none"
+                value={usuario}
+                onChangeText={(texto) => {
+                  setUsuario(texto);
+                  if (avisoLogin) setAvisoLogin('');
+                }}
               />
+            </View>
+
+            <View style={styles.inputBox}>
+              <Ionicons name="lock-closed-outline" size={20} color={COLORS.azulMarinho} />
+              <TextInput
+                style={styles.input}
+                placeholder={t('senhaPlaceholder')}
+                placeholderTextColor="#8A94A6"
+                secureTextEntry={!mostrarSenha}
+                value={senha}
+                onChangeText={(texto) => {
+                  setSenha(texto);
+                  if (avisoLogin) setAvisoLogin('');
+                }}
+              />
+              <TouchableOpacity onPress={() => setMostrarSenha(!mostrarSenha)}>
+                <Ionicons
+                  name={mostrarSenha ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color="#8A94A6"
+                />
+              </TouchableOpacity>
+            </View>
+
+            {avisoLogin ? (
+              <View style={styles.avisoBox}>
+                <Ionicons name="alert-circle-outline" size={18} color="#B45309" />
+                <Text style={styles.avisoTexto}>{avisoLogin}</Text>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              style={[styles.botaoEntrar, carregando && { opacity: 0.7 }]}
+              onPress={handleLogin}
+              disabled={carregando}
+              activeOpacity={0.85}
+            >
+              {carregando ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <>
+                  <Text style={styles.textoBotaoEntrar}>{t('entrarBtn')}</Text>
+                  <Ionicons name="compass-outline" size={20} color="#F5B841" />
+                </>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.linhaRecuperacao}>
+              <Text style={styles.textoRecuperacao}>{t('esqueceuSenha')} </Text>
+              <TouchableOpacity onPress={abrirModalRecuperacao}>
+                <Text style={styles.linkRecuperacao}>{t('cliqueRedefina')}</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.botaoCadastro}
+              onPress={() => router.push('/cadastro')}
+            >
+              <Text style={styles.textoSecundario}>
+                {t('naoTemConta')} <Text style={styles.linkCadastro}>{t('cadastreSe')}</Text>
+              </Text>
             </TouchableOpacity>
           </View>
+        </View>
 
-          <TouchableOpacity
-            style={styles.botaoEntrar}
-            onPress={handleLogin}
-            disabled={carregando}
-          >
-            {carregando ? (
-              <ActivityIndicator color="#FFF" />
-            ) : (
-              <>
-                <Text style={styles.textoBotaoEntrar}>Entrar</Text>
-                <Ionicons name="compass-outline" size={20} color="#F5B841" />
-              </>
-            )}
-          </TouchableOpacity>
-
-          <View style={styles.linhaRecuperacao}>
-            <Text style={styles.textoRecuperacao}>Esqueceu sua senha? </Text>
-            <TouchableOpacity onPress={abrirModalRecuperacao}>
-              <Text style={styles.linkRecuperacao}>Clique e redefina</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            style={styles.botaoCadastro}
-            onPress={() => router.push('/cadastro')}
-          >
-            <Text style={styles.textoSecundario}>
-              Não tem uma conta? <Text style={styles.linkCadastro}>Cadastre-se</Text>
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.barraIdiomaInferior}>
+          <Ionicons name="globe-outline" size={16} color={COLORS.azulMarinho || '#12355B'} />
+          {IDIOMAS_TOPO.map((sigla) => {
+            const ativo = idioma === sigla;
+            return (
+              <Pressable
+                key={sigla}
+                onPress={() => alterarIdioma(sigla)}
+                style={[styles.botaoIdiomaTopo, ativo && styles.botaoIdiomaTopoAtivo]}
+              >
+                <Text style={[styles.textoIdiomaTopo, ativo && styles.textoIdiomaTopoAtivo]}>
+                  {sigla.toUpperCase()}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
 
@@ -257,11 +352,11 @@ export default function LoginScreen() {
       >
         <View style={styles.modalFundo}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitulo}>Recuperar senha</Text>
+            <Text style={styles.modalTitulo}>{t('cliqueRedefina')}</Text>
             <Text style={styles.modalDescricao}>
               {etapaRecuperacao === 'email'
-                ? 'Digite o e-mail da sua conta para receber o código de verificação.'
-                : `Enviamos um código para ${emailRecuperacao.trim()}. Digite-o abaixo junto com sua nova senha.`}
+                ? t('emailPlaceholder')
+                : `${emailRecuperacao.trim()}`}
             </Text>
 
             {etapaRecuperacao === 'email' ? (
@@ -270,7 +365,7 @@ export default function LoginScreen() {
                   <Ionicons name="mail-outline" size={20} color={COLORS.azulMarinho} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Seu e-mail"
+                    placeholder={t('emailPlaceholder')}
                     placeholderTextColor="#8A94A6"
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -287,7 +382,7 @@ export default function LoginScreen() {
                   {enviandoRecuperacao ? (
                     <ActivityIndicator color="#FFF" />
                   ) : (
-                    <Text style={styles.textoBotaoModal}>Enviar código</Text>
+                    <Text style={styles.textoBotaoModal}>OK</Text>
                   )}
                 </TouchableOpacity>
               </>
@@ -297,7 +392,7 @@ export default function LoginScreen() {
                   <Ionicons name="key-outline" size={20} color={COLORS.azulMarinho} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Código de 6 dígitos"
+                    placeholder="000000"
                     placeholderTextColor="#8A94A6"
                     keyboardType="number-pad"
                     maxLength={6}
@@ -310,7 +405,7 @@ export default function LoginScreen() {
                   <Ionicons name="lock-closed-outline" size={20} color={COLORS.azulMarinho} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Nova senha"
+                    placeholder={t('senhaPlaceholder')}
                     placeholderTextColor="#8A94A6"
                     secureTextEntry
                     value={novaSenha}
@@ -326,7 +421,7 @@ export default function LoginScreen() {
                   {enviandoRecuperacao ? (
                     <ActivityIndicator color="#FFF" />
                   ) : (
-                    <Text style={styles.textoBotaoModal}>Salvar nova senha</Text>
+                    <Text style={styles.textoBotaoModal}>{t('finalizarCadastro')}</Text>
                   )}
                 </TouchableOpacity>
 
@@ -335,7 +430,7 @@ export default function LoginScreen() {
                   onPress={() => setEtapaRecuperacao('email')}
                   disabled={enviandoRecuperacao}
                 >
-                  <Text style={styles.textoVoltarEtapa}>Alterar e-mail</Text>
+                  <Text style={styles.textoVoltarEtapa}>{t('emailPlaceholder')}</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -345,7 +440,7 @@ export default function LoginScreen() {
               onPress={fecharModalRecuperacao}
               disabled={enviandoRecuperacao}
             >
-              <Text style={styles.textoBotaoFechar}>Cancelar</Text>
+              <Text style={styles.textoBotaoFechar}>{t('cancelar')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -362,13 +457,48 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    paddingTop: 48,
+    paddingHorizontal: 24,
+    paddingBottom: 32,
+  },
+  barraIdiomaInferior: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 6,
+    marginTop: 20,
+  },
+  blocoPrincipal: {
+    width: '100%',
+  },
+
+  botaoIdiomaTopo: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  botaoIdiomaTopoAtivo: {
+    backgroundColor: COLORS.azulMarinho || '#12355B',
+  },
+  textoIdiomaTopo: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  textoIdiomaTopoAtivo: {
+    color: '#FFFFFF',
   },
   logo: {
-    width: 110,
-    height: 110,
+    width: 100,
+    height: 100,
     alignSelf: 'center',
-    marginBottom: 12,
+    marginBottom: 6,
   },
   titulo: {
     fontSize: 24,
@@ -389,7 +519,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     color: '#475569',
-    marginBottom: 24,
+    marginBottom: 20,
     lineHeight: 20,
   },
   formulario: {
@@ -410,6 +540,24 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#0F172A',
+  },
+  avisoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  avisoTexto: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#92400E',
+    lineHeight: 18,
   },
   botaoEntrar: {
     flexDirection: 'row',

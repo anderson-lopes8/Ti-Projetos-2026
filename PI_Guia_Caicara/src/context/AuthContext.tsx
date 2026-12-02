@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import {
   listarFavoritos,
@@ -62,10 +62,12 @@ const sair = () => {
     await atualizarFotoPerfil(usuario.id, novaFoto);
   };
 
-  return createElement(
-    AuthContext.Provider,
-    { value: { usuario, favoritos, entrar, sair, alternarFavorito, isFavorito, mudarFoto } },
-    children,
+  return (
+    <AuthContext.Provider
+      value={{ usuario, favoritos, entrar, sair, alternarFavorito, isFavorito, mudarFoto }}
+    >
+      {children}
+    </AuthContext.Provider>
   );
 }
 
